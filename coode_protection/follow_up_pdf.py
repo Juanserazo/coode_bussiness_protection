@@ -83,7 +83,14 @@ def _detail(change: Change) -> Table:
     ])
 
 
-def render_follow_up(baseline: Snapshot, current: Snapshot, changes: Sequence[Change]) -> bytes:
+def render_follow_up(
+    baseline: Snapshot,
+    current: Snapshot,
+    changes: Sequence[Change],
+    *,
+    pilot_metadata: Sequence[tuple[str, str]] = (),
+    pilot_actions: Sequence[tuple[str, str]] = (),
+) -> bytes:
     """Summarize changes on the cover and include full evidence in the detail."""
     metadata = [
         ("Dominio de correo", current.domain),
@@ -134,6 +141,19 @@ def render_follow_up(baseline: Snapshot, current: Snapshot, changes: Sequence[Ch
         ))
     else:
         story.append(_paragraph("La revisión actual no deja acciones pendientes.", BODY))
+    if pilot_metadata:
+        story.extend([PageBreak(), _paragraph("Seguimiento del piloto de 30 días", HEADING), Spacer(1, 12)])
+        story.append(_table(
+            [[_paragraph(label, FIELD), _paragraph(value, VALUE)] for label, value in pilot_metadata],
+            widths=[135, CONTENT_WIDTH - 135],
+            style=[("BACKGROUND", (0, 0), (-1, -1), WHITE)],
+        ))
+        story.extend([Spacer(1, 16), _paragraph("Acciones acordadas", SUBHEADING), Spacer(1, 6)])
+        for title, detail in pilot_actions:
+            story.extend([_paragraph(title, CARD_TITLE), _paragraph(detail, BODY), Spacer(1, 9)])
+        if not pilot_actions:
+            story.append(_paragraph("No hay acciones registradas.", BODY))
+
     story.extend([PageBreak(), _paragraph("Evidencia antes y después", HEADING), Spacer(1, 12)])
     for change in changes:
         story.extend([_detail(change), Spacer(1, 9)])
