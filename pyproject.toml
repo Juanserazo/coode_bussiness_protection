@@ -14,6 +14,7 @@ dependencies = [
 dev = [
     "pypdf==7.2.0",
     "pytest==9.2.0",
+    "ruff==0.16.0",
 ]
 
 [tool.uv]
@@ -22,3 +23,6 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
