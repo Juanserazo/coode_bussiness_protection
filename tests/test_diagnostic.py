@@ -300,8 +300,8 @@ def test_cli_without_arguments_prompts_with_defaults(
     coode_diagnostic.main()
 
     output = capsys.readouterr().out
-    assert "Dominio de correo [example.com]" in output
-    assert "Nombre web [example.com]" in output
+    assert "Email domain [example.com]" in output
+    assert "Web hostname [example.com]" in output
     mock_diagnostic.assert_called_once_with(DOMAIN, DOMAIN, 5)
     mock_report_writer.assert_called_once_with(DOMAIN, DOMAIN, [], Path("reports"))
 
@@ -316,8 +316,8 @@ def test_interactive_cli_retries_invalid_names_and_preserves_options(
     coode_diagnostic.main()
 
     captured = capsys.readouterr()
-    assert captured.out.count("Dominio de correo") == 2
-    assert "sin URL ni puerto" in captured.err
+    assert captured.out.count("Email domain") == 2
+    assert "without a URL or port" in captured.err
     mock_diagnostic.assert_called_once_with(DOMAIN, WEB_HOST, 3)
     mock_report_writer.assert_called_once_with(DOMAIN, WEB_HOST, [], Path("output"))
 
@@ -330,7 +330,7 @@ def test_guided_cli_exits_without_running_when_input_ends(monkeypatch, capsys, m
         coode_diagnostic.main()
 
     assert exit_context.value.code == 2
-    assert "No se recibió la entrada" in capsys.readouterr().err
+    assert "No diagnostic input was received" in capsys.readouterr().err
     mock_diagnostic.assert_not_called()
 
 
