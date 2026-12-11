@@ -14,42 +14,29 @@ uv sync --locked --python 3.12 --no-dev
 
 PowerShell and Git Bash can share the Windows `.venv`. If you also use the same checkout from WSL, run `export UV_PROJECT_ENVIRONMENT=.venv-wsl` in the WSL shell before running `uv sync` or `uv run`. When configuring PyCharm, select `.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on Linux and macOS. For the separate WSL environment, use `.venv-wsl/bin/python`.
 
+## Console menu and commands
+
+From the project root, use the same commands in Windows PowerShell, Git Bash, and Bash on Linux, macOS, or WSL.
+
+```sh
+uv run --locked --no-dev python entrypoint.py
+```
+
+Running `entrypoint.py` with no arguments opens the Spanish console menu. Select **1** to enter a domain and website for the diagnostic, or **2** to compare two saved JSON reports. In the second option, enter a PDF output path to save a follow-up report or press Enter to display the comparison in the console. Select **0** to exit. You can also open the menu explicitly with `entrypoint.py menu`.
+
+In PyCharm, run `entrypoint.py` with no script parameters, select the project's virtual environment, and set the working directory to the project root.
+
 ## Running the diagnostic
 
-### Guided mode
-
-Run `coode_diagnostic.py` with no arguments from a terminal or through **Run** in PyCharm. Select the interpreter from your virtual environment and set the working directory to the project root. The diagnostic prompts are in Spanish.
-
-Press Enter to accept `example.com` as the email domain. Press Enter again to use the same name for TLS and HTTPS. Use `--interactive` to keep the prompts while setting options such as `--output` or `--timeout`.
-
-```powershell
-uv run --locked --no-dev python .\coode_diagnostic.py --interactive --output .\reports
+```sh
+uv run --locked --no-dev python entrypoint.py diagnose example.com --output reports
+uv run --locked --no-dev python entrypoint.py diagnose example.com --web-host www.example.com --output reports
+uv run --locked --no-dev python entrypoint.py diagnose --interactive
 ```
 
-### Command-line arguments
+In guided mode, press Enter to accept `example.com` as the email domain. Press Enter again to use the same name for TLS and HTTPS. Only assess domains you are authorized to test.
 
-The examples use `example.com` as the email domain. Use `--web-host www.example.com` to specify a different hostname for the website checks. Only assess domains you are authorized to test.
-
-#### PowerShell on Windows
-
-```powershell
-uv run --locked --no-dev python .\coode_diagnostic.py example.com --output .\reports
-uv run --locked --no-dev python .\coode_diagnostic.py example.com --web-host www.example.com --output .\reports
-```
-
-#### Bash on Linux, macOS, or WSL
-
-```bash
-uv run --locked --no-dev python ./coode_diagnostic.py example.com --output ./reports
-uv run --locked --no-dev python ./coode_diagnostic.py example.com --web-host www.example.com --output ./reports
-```
-
-#### Git Bash on Windows
-
-```bash
-uv run --locked --no-dev python ./coode_diagnostic.py example.com --output ./reports
-uv run --locked --no-dev python ./coode_diagnostic.py example.com --web-host www.example.com --output ./reports
-```
+The standalone `coode_diagnostic.py` entry point remains available with the same arguments.
 
 | Argument | Purpose |
 |---|---|
@@ -83,10 +70,27 @@ Each run creates a portrait PDF and a JSON file named after the email domain and
 
 The report reflects public DNS records and the website response observed at the time of the run.
 
+## Comparing saved reports
+
+Run the comparison from the project root with the older report first. Use the paths to the two JSON files you want to compare.
+
+```sh
+uv run --locked --no-dev python entrypoint.py compare reports/baseline.json reports/current.json
+```
+
+The comparison runs offline and accepts older diagnostic JSON files. Both reports must use the same email domain. If the web hosts differ, TLS and HTTPS remain pending, while the email controls are still compared. The output shows new, resolved, changed, unchanged, and pending findings. A missing or unverified current observation remains pending.
+
+To save a portrait follow-up PDF, add `--pdf` with a new output path. The PDF includes the dates of both runs, a change summary, priority next steps, and the evidence before and after.
+
+```sh
+uv run --locked --no-dev python entrypoint.py compare reports/baseline.json reports/current.json --pdf reports/follow-up.pdf
+```
+
 ## Project layout
 
 | Path | Purpose |
 |---|---|
+| `entrypoint.py` | Orchestrator for the console menu, diagnostics, and follow-up reports. |
 | `coode_diagnostic.py` | CLI entry point for the Base diagnostic. |
 | `coode_protection/` | Shared finding model, DNS and web checks, orchestration, and report generation. |
 | `scripts/` | Internal tools. Run them from the project root with `python -m scripts.module_name`. |
