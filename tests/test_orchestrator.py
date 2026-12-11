@@ -39,8 +39,8 @@ def test_menu_runs_guided_diagnostic_and_returns_to_menu(argv, monkeypatch, caps
     assert entrypoint.main(argv) == 0
 
     captured = capsys.readouterr()
-    assert captured.out.count("Elige una opción") == 3
-    assert "Opción inválida" in captured.err
+    assert captured.out.count("Choose an option") == 3
+    assert "Invalid option" in captured.err
     run.assert_called_once_with("example.com", "example.com", 5)
     save.assert_called_once_with("example.com", "example.com", [], Path("reports"))
 
@@ -77,5 +77,5 @@ def test_menu_handles_failed_operation_and_exits(monkeypatch, capsys):
     assert entrypoint.main([]) == 0
 
     captured = capsys.readouterr()
-    assert captured.out.count("Elige una opción") == 2
+    assert captured.out.count("Choose an option") == 2
     assert "missing-base.json" in captured.err

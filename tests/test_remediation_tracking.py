@@ -108,7 +108,9 @@ def test_menu_records_pilot_and_reports_without_network(tmp_path, monkeypatch, c
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     assert entrypoint.main([]) == 0
     assert pdf.exists()
-    assert "DMARC | verificada" in capsys.readouterr().out
+    console = capsys.readouterr().out
+    assert "\nRemediation tracking\n" in console
+    assert "DMARC | verificada" in console
 
 
 def test_same_time_or_older_evidence_does_not_verify_an_action(tmp_path, capsys):

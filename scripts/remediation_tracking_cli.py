@@ -92,35 +92,35 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
 
 
 def menu_arguments(read_path) -> list[str]:
-    print("\nSeguimiento de correcciones")
-    print("1. Crear expediente desde un diagnóstico base")
-    print("2. Asignar una acción")
-    print("3. Marcar una corrección para verificar")
-    print("4. Registrar un nuevo diagnóstico")
-    print("5. Ver avance o exportar PDF")
-    print("0. Volver al menú principal")
-    choice = input("Elige una opción de seguimiento: ").strip()
+    print("\nRemediation tracking")
+    print("1. Create a case from a baseline diagnostic")
+    print("2. Assign an action")
+    print("3. Mark a remediation action as ready for verification")
+    print("4. Record a new diagnostic")
+    print("5. View progress or export a PDF")
+    print("0. Return to the main menu")
+    choice = input("Choose a remediation option: ").strip()
     if choice == "0":
         return []
     if choice not in {"1", "2", "3", "4", "5"}:
-        raise ValueError("Opción de seguimiento inválida.")
+        raise ValueError("Invalid remediation option.")
 
-    case = read_path("Ruta del expediente JSON (por ejemplo, reports/pilots/example-com.json): ")
+    case = read_path("Case JSON path (for example, reports/pilots/example-com.json): ")
     if choice == "1":
-        return [COMMAND, "start", "--", case, read_path("Ruta del diagnóstico base JSON: ")]
+        return [COMMAND, "start", "--", case, read_path("Baseline diagnostic JSON path: ")]
     if choice == "4":
-        return [COMMAND, "check", "--", case, read_path("Ruta del nuevo diagnóstico JSON: ")]
+        return [COMMAND, "check", "--", case, read_path("New diagnostic JSON path: ")]
     if choice == "5":
-        pdf = read_path("Ruta de salida PDF (Enter para mostrar solo en consola): ", optional=True)
+        pdf = read_path("Output PDF path (press Enter for console output only): ", optional=True)
         options = [f"--pdf={pdf}"] if pdf else []
         return [COMMAND, "report", *options, "--", case]
 
-    control = input("Control (MX, SPF, DMARC, TLS o HTTPS): ").strip()
+    control = input("Control (MX, SPF, DMARC, TLS, or HTTPS): ").strip()
     if choice == "3":
         return [COMMAND, "action", "ready", "--", case, control]
 
-    owner = input("Responsable: ").strip()
-    due = input("Fecha límite (AAAA-MM-DD): ").strip()
-    description = input("Acción acordada (Enter para usar la sugerencia del diagnóstico): ").strip()
+    owner = input("Owner: ").strip()
+    due = input("Due date (YYYY-MM-DD): ").strip()
+    description = input("Agreed action (press Enter to use the diagnostic recommendation): ").strip()
     return [COMMAND, "action", "add", f"--owner={owner}", f"--due={due}",
             f"--description={description}", "--", case, control]

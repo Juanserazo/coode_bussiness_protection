@@ -9,18 +9,18 @@ from scripts import compare_reports, remediation_tracking_cli
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="COODE BUSSINES PROTECTION")
-    commands = parser.add_subparsers(dest="command", title="comandos")
-    commands.add_parser("menu", help="abrir el menú de consola")
+    commands = parser.add_subparsers(dest="command", title="commands")
+    commands.add_parser("menu", help="open the console menu")
 
-    diagnostic = commands.add_parser("diagnose", help="diagnosticar un dominio autorizado")
+    diagnostic = commands.add_parser("diagnose", help="run a diagnostic for an authorized domain")
     coode_diagnostic.add_arguments(diagnostic)
     diagnostic.set_defaults(handler=coode_diagnostic.run, command_parser=diagnostic)
 
-    comparison = commands.add_parser("compare", help="comparar dos JSON y generar un PDF opcional")
+    comparison = commands.add_parser("compare", help="compare two JSON reports and optionally export a PDF")
     compare_reports.add_arguments(comparison)
     comparison.set_defaults(handler=compare_reports.run, command_parser=comparison)
     remediation = commands.add_parser(
-        remediation_tracking_cli.COMMAND, help="dar seguimiento a las correcciones del piloto"
+        remediation_tracking_cli.COMMAND, help="track remediation during the pilot"
     )
     remediation_tracking_cli.add_arguments(remediation)
     remediation.set_defaults(handler=remediation_tracking_cli.run, command_parser=remediation)
@@ -34,7 +34,7 @@ def _path(prompt: str, *, optional: bool = False) -> str:
             value = value[1:-1]
         if value or optional:
             return value
-        print("Indica una ruta.", file=sys.stderr)
+        print("Enter a file path.", file=sys.stderr)
 
 
 def _dispatch(parser: argparse.ArgumentParser, arguments: list[str]) -> None:
@@ -45,20 +45,20 @@ def _dispatch(parser: argparse.ArgumentParser, arguments: list[str]) -> None:
 def _menu(parser: argparse.ArgumentParser) -> int:
     while True:
         print("\nCOODE BUSSINES PROTECTION")
-        print("1. Diagnosticar un dominio")
-        print("2. Comparar informes y generar un PDF de seguimiento")
-        print("3. Seguimiento de correcciones (piloto de 30 días)")
-        print("0. Salir")
+        print("1. Run a domain diagnostic")
+        print("2. Compare reports and optionally export a follow-up PDF")
+        print("3. Remediation tracking (30-day pilot)")
+        print("0. Exit")
         try:
-            choice = input("Elige una opción: ").strip()
+            choice = input("Choose an option: ").strip()
             if choice == "0":
                 return 0
             if choice == "1":
                 arguments = ["diagnose", "--interactive"]
             elif choice == "2":
-                baseline = _path("Ruta del JSON base: ")
-                current = _path("Ruta del JSON actual: ")
-                pdf = _path("Ruta del PDF de salida (Enter para mostrar solo en consola): ", optional=True)
+                baseline = _path("Baseline JSON path: ")
+                current = _path("Current JSON path: ")
+                pdf = _path("Output PDF path (press Enter for console output only): ", optional=True)
                 arguments = ["compare"]
                 if pdf:
                     arguments.append(f"--pdf={pdf}")
@@ -72,7 +72,7 @@ def _menu(parser: argparse.ArgumentParser) -> int:
                 if not arguments:
                     continue
             else:
-                print("Opción inválida. Elige 0, 1, 2 o 3.", file=sys.stderr)
+                print("Invalid option. Choose 0, 1, 2, or 3.", file=sys.stderr)
                 continue
             try:
                 _dispatch(parser, arguments)
@@ -82,7 +82,7 @@ def _menu(parser: argparse.ArgumentParser) -> int:
         except EOFError:
             return 0
         except KeyboardInterrupt:
-            print("\nMenú cancelado.", file=sys.stderr)
+            print("\nMenu canceled.", file=sys.stderr)
             return 130
 
 

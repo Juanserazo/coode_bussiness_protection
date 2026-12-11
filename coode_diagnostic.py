@@ -14,15 +14,15 @@ def parse_dns_name(value: str) -> str:
     try:
         name = value.strip().removesuffix(".").encode("idna").decode().lower()
     except UnicodeError as error:
-        raise argparse.ArgumentTypeError("Nombre DNS inválido.") from error
+        raise argparse.ArgumentTypeError("Invalid DNS name.") from error
     label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
     if len(name) > 253 or not re.fullmatch(rf"(?:{label}\.)+{label}", name):
-        raise argparse.ArgumentTypeError("Indica un dominio completo sin URL ni puerto.")
+        raise argparse.ArgumentTypeError("Enter a fully qualified domain name without a URL or port.")
     try:
         ipaddress.ip_address(name)
     except ValueError:
         return name
-    raise argparse.ArgumentTypeError("Indica un nombre de dominio.")
+    raise argparse.ArgumentTypeError("Enter a domain name.")
 
 
 def prompt_for_dns_name(label: str, default: str) -> str:
@@ -51,12 +51,12 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     web_host = args.web_host
     if args.interactive:
         try:
-            domain = domain or prompt_for_dns_name("Dominio de correo", "example.com")
-            web_host = web_host or prompt_for_dns_name("Nombre web", domain)
+            domain = domain or prompt_for_dns_name("Email domain", "example.com")
+            web_host = web_host or prompt_for_dns_name("Web hostname", domain)
         except EOFError:
-            parser.exit(2, "\nNo se recibió la entrada del diagnóstico.\n")
+            parser.exit(2, "\nNo diagnostic input was received.\n")
         except KeyboardInterrupt:
-            parser.exit(130, "\nDiagnóstico cancelado.\n")
+            parser.exit(130, "\nDiagnostic canceled.\n")
     if domain is None:
         parser.error("indica un dominio o usa --interactive.")
     web_host = web_host or domain
