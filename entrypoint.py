@@ -4,7 +4,7 @@ import argparse
 import sys
 
 import coode_diagnostic
-from scripts import compare_reports
+from scripts import compare_reports, remediation_tracking_cli
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -19,6 +19,11 @@ def _parser() -> argparse.ArgumentParser:
     comparison = commands.add_parser("compare", help="comparar dos JSON y generar un PDF opcional")
     compare_reports.add_arguments(comparison)
     comparison.set_defaults(handler=compare_reports.run, command_parser=comparison)
+    remediation = commands.add_parser(
+        remediation_tracking_cli.COMMAND, help="dar seguimiento a las correcciones del piloto"
+    )
+    remediation_tracking_cli.add_arguments(remediation)
+    remediation.set_defaults(handler=remediation_tracking_cli.run, command_parser=remediation)
     return parser
 
 
@@ -42,6 +47,7 @@ def _menu(parser: argparse.ArgumentParser) -> int:
         print("\nCOODE BUSSINES PROTECTION")
         print("1. Diagnosticar un dominio")
         print("2. Comparar informes y generar un PDF de seguimiento")
+        print("3. Seguimiento de correcciones (piloto de 30 días)")
         print("0. Salir")
         try:
             choice = input("Elige una opción: ").strip()
@@ -57,8 +63,16 @@ def _menu(parser: argparse.ArgumentParser) -> int:
                 if pdf:
                     arguments.append(f"--pdf={pdf}")
                 arguments.extend(["--", baseline, current])
+            elif choice == "3":
+                try:
+                    arguments = remediation_tracking_cli.menu_arguments(_path)
+                except ValueError as error:
+                    print(error, file=sys.stderr)
+                    continue
+                if not arguments:
+                    continue
             else:
-                print("Opción inválida. Elige 0, 1 o 2.", file=sys.stderr)
+                print("Opción inválida. Elige 0, 1, 2 o 3.", file=sys.stderr)
                 continue
             try:
                 _dispatch(parser, arguments)
