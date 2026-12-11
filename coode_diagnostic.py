@@ -34,8 +34,7 @@ def prompt_for_dns_name(label: str, default: str) -> str:
             print(error, file=sys.stderr)
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Diagnóstico de solo lectura sobre dominios autorizados.")
+def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("domain", metavar="DOMAIN", nargs="?", type=parse_dns_name,
                         help="dominio autorizado para MX, SPF y DMARC")
     parser.add_argument("--interactive", action="store_true",
@@ -43,12 +42,14 @@ def main():
     parser.add_argument("--web-host", type=parse_dns_name, help="nombre autorizado para TLS y HTTPS")
     parser.add_argument("--output", type=Path, default=Path("reports"))
     parser.add_argument("--timeout", type=float, default=5, help="tiempo de espera en segundos")
-    args = parser.parse_args()
+
+
+def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     if not 0 < args.timeout <= 60:
         parser.error("--timeout debe ser mayor que 0 y menor o igual a 60.")
     domain = args.domain
     web_host = args.web_host
-    if args.interactive or len(sys.argv) == 1:
+    if args.interactive:
         try:
             domain = domain or prompt_for_dns_name("Dominio de correo", "example.com")
             web_host = web_host or prompt_for_dns_name("Nombre web", domain)
@@ -66,6 +67,15 @@ def main():
             print(path)
     except OSError as error:
         parser.exit(1, f"No fue posible generar los informes: {error}\n")
+
+
+def main(argv: list[str] | None = None) -> None:
+    arguments = sys.argv[1:] if argv is None else argv
+    parser = argparse.ArgumentParser(description="Diagnóstico de solo lectura sobre dominios autorizados.")
+    add_arguments(parser)
+    args = parser.parse_args(arguments)
+    args.interactive = args.interactive or not arguments
+    run(args, parser)
 
 
 if __name__ == "__main__":

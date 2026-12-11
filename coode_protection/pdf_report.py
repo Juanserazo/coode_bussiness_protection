@@ -139,7 +139,7 @@ def _paragraph(value: str, style: ParagraphStyle) -> Paragraph:
     return Paragraph(escape(" ".join(value.split())), style)
 
 
-def _page_background(canvas, document, *, overview):
+def _page_background(canvas, document, *, overview, cover_title, subtitle, detail_title):
     header_height = 184 if overview else 112
     header_bottom = PAGE_HEIGHT - header_height
     canvas.saveState()
@@ -167,14 +167,14 @@ def _page_background(canvas, document, *, overview):
     canvas.setFillColor(WHITE)
     if overview:
         canvas.setFont(BOLD_FONT, 33)
-        canvas.drawString(MARGIN, PAGE_HEIGHT - 92, "Diagnóstico de dominio")
-        canvas.drawString(MARGIN, PAGE_HEIGHT - 130, "y sitio web")
+        canvas.drawString(MARGIN, PAGE_HEIGHT - 92, cover_title[0])
+        canvas.drawString(MARGIN, PAGE_HEIGHT - 130, cover_title[1])
         canvas.setFont(REGULAR_FONT, 11)
         canvas.setFillColor(LIGHT_TEXT)
-        canvas.drawString(MARGIN, PAGE_HEIGHT - 157, "MX, SPF, DMARC, TLS y HTTPS")
+        canvas.drawString(MARGIN, PAGE_HEIGHT - 157, subtitle)
     else:
         canvas.setFont(BOLD_FONT, 28)
-        canvas.drawString(MARGIN, PAGE_HEIGHT - 83, "Detalle de controles")
+        canvas.drawString(MARGIN, PAGE_HEIGHT - 83, detail_title)
 
     canvas.setStrokeColor(RULE)
     canvas.setLineWidth(0.7)
@@ -185,14 +185,6 @@ def _page_background(canvas, document, *, overview):
     canvas.setFont(REGULAR_FONT, 8)
     canvas.drawRightString(PAGE_WIDTH - MARGIN, 21, f"{document.page:02}")
     canvas.restoreState()
-
-
-def _overview_background(canvas, document):
-    _page_background(canvas, document, overview=True)
-
-
-def _details_background(canvas, document):
-    _page_background(canvas, document, overview=False)
 
 
 def _metadata(domain: str, web_host: str, timestamp: datetime) -> Table:
@@ -346,13 +338,14 @@ def _control_details(finding: Finding, target: str, criterion: str) -> Table:
     return table
 
 
-def render_pdf(
-    domain: str, web_host: str, timestamp: datetime, findings: Sequence[Finding]
+def build_portrait_pdf(
+    story, *, title, cover_title=("Diagnóstico de dominio", "y sitio web"),
+    subtitle="MX, SPF, DMARC, TLS y HTTPS", detail_title="Detalle de controles",
 ) -> bytes:
-    """Render the Spanish diagnostic as a portrait PDF."""
+    """Build a report in the shared portrait layout."""
     buffer = BytesIO()
     document = BaseDocTemplate(
-        buffer, pagesize=letter, title=f"{PROJECT_NAME} - {domain}", author=PROJECT_NAME,
+        buffer, pagesize=letter, title=f"{PROJECT_NAME} - {title}", author=PROJECT_NAME,
     )
     frames = [
         Frame(MARGIN, 44, CONTENT_WIDTH, OVERVIEW_HEIGHT,
@@ -360,10 +353,21 @@ def render_pdf(
         Frame(MARGIN, 44, CONTENT_WIDTH, PAGE_HEIGHT - 174,
               leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0),
     ]
+    background = partial(
+        _page_background, cover_title=cover_title, subtitle=subtitle, detail_title=detail_title,
+    )
     document.addPageTemplates([
-        PageTemplate("overview", frames[0], onPage=_overview_background, autoNextPageTemplate="details"),
-        PageTemplate("details", frames[1], onPage=_details_background),
+        PageTemplate("overview", frames[0], onPage=partial(background, overview=True), autoNextPageTemplate="details"),
+        PageTemplate("details", frames[1], onPage=partial(background, overview=False)),
     ])
+    document.build(story, canvasmaker=partial(Canvas, initialFontName=REGULAR_FONT))
+    return buffer.getvalue()
+
+
+def render_pdf(
+    domain: str, web_host: str, timestamp: datetime, findings: Sequence[Finding]
+) -> bytes:
+    """Render the Spanish diagnostic as a portrait PDF."""
     story = [
         _metadata(domain, web_host, timestamp),
         Spacer(1, 18),
@@ -413,5 +417,4 @@ def render_pdf(
     if move_summary:
         story.extend(summary)
 
-    document.build(story, canvasmaker=partial(Canvas, initialFontName=REGULAR_FONT))
-    return buffer.getvalue()
+    return build_portrait_pdf(story, title=domain)
