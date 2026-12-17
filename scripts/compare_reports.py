@@ -1,4 +1,4 @@
-"""Compare two diagnostic JSON files from the command line."""
+"""Compare two saved PDF or JSON diagnostics from the command line."""
 
 import argparse
 from pathlib import Path
@@ -7,8 +7,8 @@ from coode_protection.comparison import UNCHANGED, compare_snapshots, read_snaps
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("baseline", metavar="BASE", type=Path, help="informe anterior")
-    parser.add_argument("current", metavar="ACTUAL", type=Path, help="informe actual")
+    parser.add_argument("baseline", metavar="BASE", type=Path, help="baseline diagnostic report (PDF or JSON)")
+    parser.add_argument("current", metavar="ACTUAL", type=Path, help="current diagnostic report (PDF or JSON)")
     parser.add_argument("--pdf", type=Path, help="ruta opcional del PDF de seguimiento")
 
 
@@ -50,7 +50,7 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Comparar dos informes JSON del diagnóstico.")
+    parser = argparse.ArgumentParser(description="Compare two diagnostic reports (PDF or JSON).")
     add_arguments(parser)
     run(parser.parse_args(argv), parser)
 

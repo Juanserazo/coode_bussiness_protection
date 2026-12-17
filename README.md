@@ -22,7 +22,7 @@ From the project root, use the same commands in Windows PowerShell, Git Bash, an
 uv run --locked --no-dev python entrypoint.py
 ```
 
-Running `entrypoint.py` with no arguments opens the English console menu. Select **1** to enter a domain and website for the diagnostic, or **2** to compare two saved JSON reports. In the second option, enter a PDF output path to save a follow-up report or press Enter to display the comparison in the console. Select **3** to manage a 30-day pilot or **0** to exit. You can also open the menu explicitly with `entrypoint.py menu`.
+Running `entrypoint.py` with no arguments opens the English console menu. Select **1** to enter a domain and website for the diagnostic, or **2** to compare two saved PDF or JSON diagnostic reports. In the second option, enter a PDF output path to save a follow-up report or press Enter to display the comparison in the console. Select **3** to manage a 30-day pilot or **0** to exit. You can also open the menu explicitly with `entrypoint.py menu`.
 
 In PyCharm, run `entrypoint.py` with no script parameters, select the project's virtual environment, and set the working directory to the project root.
 
@@ -72,7 +72,15 @@ The report reflects public DNS records and the website response observed at the 
 
 ## Comparing saved reports
 
-Run the comparison from the project root with the older report first. Use the paths to the two JSON files you want to compare.
+Run the comparison from the project root with the older diagnostic report first. Use two PDFs, two JSON files, or one of each. PDF inputs must be diagnostic reports generated with the embedded data. For earlier PDFs, select their companion JSON files.
+
+New diagnostic PDFs include the complete report JSON as an attachment. The final QR code stores the compressed JSON when it fits the report's QR size limit. For larger reports, the QR stores a SHA-256 fingerprint of the attached JSON. The comparison reads the embedded file directly.
+
+```sh
+uv run --locked --no-dev python entrypoint.py compare reports/baseline.pdf reports/current.pdf --pdf reports/follow-up.pdf
+```
+
+The same comparison can also run with JSON inputs and show the results in the console:
 
 ```sh
 uv run --locked --no-dev python entrypoint.py compare reports/baseline.json reports/current.json
