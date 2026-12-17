@@ -1,7 +1,8 @@
 import io
-import json
 from pathlib import Path
 import sys
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from pypdf import PdfReader
@@ -9,7 +10,9 @@ import pytest
 
 import entrypoint
 import coode_diagnostic
-from coode_protection.models import NEEDS_REVIEW, VERIFIED
+from coode_protection import reports
+from coode_protection.models import Finding, NEEDS_REVIEW, VERIFIED
+from coode_protection.report_payload import ATTACHMENT_NAME
 
 
 def test_diagnose_command_reuses_diagnostic_options(tmp_path, monkeypatch, capsys):
@@ -46,17 +49,21 @@ def test_menu_runs_guided_diagnostic_and_returns_to_menu(argv, monkeypatch, caps
 
 
 @pytest.mark.parametrize("menu", [False, True])
-def test_comparison_exports_follow_up_pdf_from_both_interfaces(menu, tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("formats", [("json", "json"), ("pdf", "pdf"), ("pdf", "json")])
+def test_comparison_exports_follow_up_pdf_from_both_interfaces(menu, formats, tmp_path, monkeypatch, capsys):
+    clock = iter([datetime(2026, 12, day, 15, tzinfo=UTC) for day in (1, 7)])
+    monkeypatch.setattr(reports, "datetime", SimpleNamespace(now=lambda zone: next(clock)))
     paths = []
-    for day, status in ((1, NEEDS_REVIEW), (7, VERIFIED)):
-        path = tmp_path / f"report {day}.json"
-        path.write_text(json.dumps({
-            "dominio": "example.com",
-            "sitio": "www.example.com",
-            "fecha_utc": f"2026-12-{day:02}T15:00:00+00:00",
-            "hallazgos": [{"control": "DMARC", "estado": status, "evidencia": status}],
-        }), encoding="utf-8")
-        paths.append(path)
+    for kind, status in zip(formats, (NEEDS_REVIEW, VERIFIED), strict=True):
+        json_path, pdf_path = reports.write_reports(
+            "example.com", "www.example.com", [Finding("DMARC", status, status)], tmp_path
+        )
+        pdf = PdfReader(pdf_path)
+        assert pdf.attachments[ATTACHMENT_NAME] == [json_path.read_bytes()]
+        assert "Código QR del diagnóstico" in pdf.pages[-1].extract_text()
+        paths.append(pdf_path if kind == "pdf" else json_path)
+        if kind == "pdf":
+            json_path.unlink()
     output = tmp_path / "follow up.pdf"
 
     if menu:

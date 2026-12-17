@@ -16,7 +16,7 @@ def _parser() -> argparse.ArgumentParser:
     coode_diagnostic.add_arguments(diagnostic)
     diagnostic.set_defaults(handler=coode_diagnostic.run, command_parser=diagnostic)
 
-    comparison = commands.add_parser("compare", help="compare two JSON reports and optionally export a PDF")
+    comparison = commands.add_parser("compare", help="compare two PDF or JSON reports and optionally export a PDF")
     compare_reports.add_arguments(comparison)
     comparison.set_defaults(handler=compare_reports.run, command_parser=comparison)
     remediation = commands.add_parser(
@@ -56,8 +56,8 @@ def _menu(parser: argparse.ArgumentParser) -> int:
             if choice == "1":
                 arguments = ["diagnose", "--interactive"]
             elif choice == "2":
-                baseline = _path("Baseline JSON path: ")
-                current = _path("Current JSON path: ")
+                baseline = _path("Baseline PDF or JSON path: ")
+                current = _path("Current PDF or JSON path: ")
                 pdf = _path("Output PDF path (press Enter for console output only): ", optional=True)
                 arguments = ["compare"]
                 if pdf:

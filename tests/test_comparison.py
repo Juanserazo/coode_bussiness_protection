@@ -1,12 +1,18 @@
+import base64
+import hashlib
 import json
 import sys
+import zlib
+from random import Random
 
 import pytest
+from pypdf import PdfWriter
 
 from coode_protection.comparison import (
     CHANGED, NEW, PENDING, RESOLVED, UNCHANGED, compare_snapshots, read_snapshot,
 )
 from coode_protection.models import NEEDS_REVIEW, UNVERIFIED, VERIFIED
+from coode_protection.report_payload import diagnostic_qr_payload
 from scripts.compare_reports import main
 
 
@@ -139,3 +145,26 @@ def test_cli_exports_portrait_pdf_with_resolution_and_pending_evidence(tmp_path,
         main()
     assert error.value.code == 2
     assert pdf_path.read_bytes() == original
+
+
+def test_explains_how_to_compare_an_older_pdf_without_embedded_data(tmp_path):
+    old = tmp_path / "old.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.write(old)
+
+    with pytest.raises(ValueError, match="Usa el JSON original"):
+        read_snapshot(old)
+
+
+def test_comparison_qr_contains_compressed_json_or_a_fingerprint():
+    small = b'{"dominio":"example.com"}'
+    payload = diagnostic_qr_payload(small)
+    prefix, encoding, encoded = payload.split(":", 2)
+    assert (prefix, encoding) == ("COODE-DIAGNOSTIC-V1", "ZLIB")
+    assert zlib.decompress(base64.urlsafe_b64decode(encoded)) == small
+
+    large = json.dumps({"evidencia": Random(1).randbytes(1024).hex()}).encode()
+    assert diagnostic_qr_payload(large) == (
+        f"COODE-DIAGNOSTIC-V1:SHA256:{hashlib.sha256(large).hexdigest()}"
+    )

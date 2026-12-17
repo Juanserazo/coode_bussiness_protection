@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .models import NEEDS_REVIEW, UNVERIFIED, VERIFIED
+from .report_payload import read_diagnostic_json
 
 
 NEW = "nuevo"
@@ -51,9 +52,9 @@ def _text(fields: dict, key: str) -> str:
 
 
 def read_snapshot(path: Path) -> Snapshot:
-    """Load the current JSON format and reports predating structured evidence."""
+    """Load a diagnostic JSON from a separate file or an embedded PDF attachment."""
     try:
-        report = json.loads(path.read_text(encoding="utf-8-sig"))
+        report = json.loads(read_diagnostic_json(path).decode("utf-8-sig"))
         if not isinstance(report, dict):
             raise ValueError("Se esperaba un objeto JSON de diagnóstico.")
         domain = _text(report, "dominio").lower().removesuffix(".")

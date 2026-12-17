@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .models import Finding
 from .pdf_report import render_pdf
+from .report_payload import diagnostic_qr_payload, embed_diagnostic_json
 
 
 def write_reports(
@@ -35,12 +36,14 @@ def write_reports(
         ],
     }
     json_text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
-    pdf_content = render_pdf(domain, web_host, timestamp, findings)
+    json_content = json_text.replace("\n", os.linesep).encode("utf-8")
+    pdf_content = render_pdf(domain, web_host, timestamp, findings, qr_payload=diagnostic_qr_payload(json_content))
+    pdf_content = embed_diagnostic_json(pdf_content, json_content)
     base = f"{domain}_{timestamp:%Y%m%dT%H%M%S%fZ}"
     json_path = folder / f"{base}.json"
     pdf_path = folder / f"{base}.pdf"
     contents = (
-        (json_path, json_text.replace("\n", os.linesep).encode("utf-8")),
+        (json_path, json_content),
         (pdf_path, pdf_content),
     )
     folder.mkdir(parents=True, exist_ok=True)

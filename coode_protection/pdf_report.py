@@ -9,6 +9,8 @@ from io import BytesIO
 from textwrap import shorten
 from xml.sax.saxutils import escape
 
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing, Rect
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import letter
@@ -17,7 +19,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, Frame, KeepTogether, PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 
 from .models import Finding, NEEDS_REVIEW, UNVERIFIED, VERIFIED
@@ -364,8 +366,36 @@ def build_portrait_pdf(
     return buffer.getvalue()
 
 
+def _comparison_qr(payload: str) -> KeepTogether:
+    size = 172
+    drawing = Drawing(size, size)
+    drawing.add(Rect(0, 0, size, size, fillColor=WHITE, strokeColor=None))
+    drawing.add(QrCodeWidget(payload, barWidth=size, barHeight=size, barBorder=4, barLevel="M"))
+    instructions = [
+        _paragraph("Datos para comparar", CARD_TITLE),
+        Spacer(1, 6),
+        _paragraph(
+            "Este PDF incluye una copia del JSON del diagnóstico. "
+            "En el menú de COODE, elige la opción de comparar y selecciona este informe y otro diagnóstico del mismo dominio.",
+            BODY,
+        ),
+        Spacer(1, 6),
+        _paragraph("El QR permite transportar o identificar los datos del diagnóstico.", SMALL),
+    ]
+    card = Table([[drawing, instructions]], colWidths=[size + 24, CONTENT_WIDTH - size - 24])
+    card.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), PAPER),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 12),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+        ("TOPPADDING", (0, 0), (-1, -1), 12),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
+    ]))
+    return KeepTogether([Spacer(1, 8), _paragraph("Código QR del diagnóstico", SUBHEADING), Spacer(1, 6), card])
+
+
 def render_pdf(
-    domain: str, web_host: str, timestamp: datetime, findings: Sequence[Finding]
+    domain: str, web_host: str, timestamp: datetime, findings: Sequence[Finding], *, qr_payload: str | None = None,
 ) -> bytes:
     """Render the Spanish diagnostic as a portrait PDF."""
     story = [
@@ -415,6 +445,8 @@ def render_pdf(
                 story.extend([_control_details(finding, *scope[finding.control]), Spacer(1, 14)])
 
     if move_summary:
-        story.extend(summary)
+        story.append(KeepTogether(summary))
 
+    if qr_payload is not None:
+        story.append(_comparison_qr(qr_payload))
     return build_portrait_pdf(story, title=domain)
