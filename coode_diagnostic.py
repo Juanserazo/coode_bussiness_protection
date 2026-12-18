@@ -36,17 +36,17 @@ def prompt_for_dns_name(label: str, default: str) -> str:
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("domain", metavar="DOMAIN", nargs="?", type=parse_dns_name,
-                        help="dominio autorizado para MX, SPF y DMARC")
+                        help="authorized domain for MX, SPF, and DMARC")
     parser.add_argument("--interactive", action="store_true",
-                        help="pedir en consola el dominio y el nombre web que falten")
-    parser.add_argument("--web-host", type=parse_dns_name, help="nombre autorizado para TLS y HTTPS")
+                        help="prompt for the domain and web hostname when omitted")
+    parser.add_argument("--web-host", type=parse_dns_name, help="authorized web hostname for TLS and HTTPS")
     parser.add_argument("--output", type=Path, default=Path("reports"))
-    parser.add_argument("--timeout", type=float, default=5, help="tiempo de espera en segundos")
+    parser.add_argument("--timeout", type=float, default=5, help="timeout in seconds")
 
 
 def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
     if not 0 < args.timeout <= 60:
-        parser.error("--timeout debe ser mayor que 0 y menor o igual a 60.")
+        parser.error("--timeout must be greater than 0 and at most 60.")
     domain = args.domain
     web_host = args.web_host
     if args.interactive:
@@ -58,7 +58,7 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
         except KeyboardInterrupt:
             parser.exit(130, "\nDiagnostic canceled.\n")
     if domain is None:
-        parser.error("indica un dominio o usa --interactive.")
+        parser.error("provide a domain or use --interactive.")
     web_host = web_host or domain
 
     try:
@@ -66,12 +66,12 @@ def run(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
         for path in write_reports(domain, web_host, findings, args.output):
             print(path)
     except OSError as error:
-        parser.exit(1, f"No fue posible generar los informes: {error}\n")
+        parser.exit(1, f"Could not generate the reports: {error}\n")
 
 
 def main(argv: list[str] | None = None) -> None:
     arguments = sys.argv[1:] if argv is None else argv
-    parser = argparse.ArgumentParser(description="Diagnóstico de solo lectura sobre dominios autorizados.")
+    parser = argparse.ArgumentParser(description="Run a read-only diagnostic on an authorized domain.")
     add_arguments(parser)
     args = parser.parse_args(arguments)
     args.interactive = args.interactive or not arguments

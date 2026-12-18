@@ -86,16 +86,16 @@ def test_rejects_different_domains_and_reversed_dates(tmp_path):
     other = read_snapshot(report(tmp_path, "other", rows, domain="example.org", day=28))
     earlier = read_snapshot(report(tmp_path, "earlier", rows, day=26))
 
-    with pytest.raises(ValueError, match="mismo dominio"):
+    with pytest.raises(ValueError, match="same email domain"):
         compare_snapshots(baseline, other)
-    with pytest.raises(ValueError, match="anterior"):
+    with pytest.raises(ValueError, match="earlier"):
         compare_snapshots(baseline, earlier)
 
 
 def test_rejects_duplicate_controls(tmp_path):
     row = finding("MX", VERIFIED, "10 mx.example.com.")
     path = report(tmp_path, "duplicate", [row, row])
-    with pytest.raises(ValueError, match="Control duplicado"):
+    with pytest.raises(ValueError, match="Duplicate control"):
         read_snapshot(path)
 
 
@@ -108,8 +108,8 @@ def test_cli_shows_both_observations(tmp_path, monkeypatch, capsys):
 
     output = capsys.readouterr().out
     assert "DMARC | resuelto" in output
-    assert "Antes (_dmarc.example.com): requiere revisión. Missing policy" in output
-    assert "Actual (_dmarc.example.com): verificado. v=DMARC1; p=reject" in output
+    assert "Before (_dmarc.example.com): requiere revisión. Missing policy" in output
+    assert "Current (_dmarc.example.com): verificado. v=DMARC1; p=reject" in output
 
 
 def test_cli_exports_portrait_pdf_with_resolution_and_pending_evidence(tmp_path, monkeypatch, capsys):
@@ -138,7 +138,7 @@ def test_cli_exports_portrait_pdf_with_resolution_and_pending_evidence(tmp_path,
     details = " ".join(page.extract_text() for page in pages[1:])
     assert "Resuelto" in details and "Pendiente de confirmar" in details
     assert "p=reject" in details and "Conexión inconclusa." in details
-    assert "PDF de seguimiento" in capsys.readouterr().out
+    assert "Follow-up PDF" in capsys.readouterr().out
 
     original = pdf_path.read_bytes()
     with pytest.raises(SystemExit) as error:
@@ -153,7 +153,7 @@ def test_explains_how_to_compare_an_older_pdf_without_embedded_data(tmp_path):
     writer.add_blank_page(width=612, height=792)
     writer.write(old)
 
-    with pytest.raises(ValueError, match="Usa el JSON original"):
+    with pytest.raises(ValueError, match="Use the original JSON"):
         read_snapshot(old)
 
 

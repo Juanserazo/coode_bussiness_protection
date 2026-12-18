@@ -14,7 +14,7 @@ from .models import NEEDS_REVIEW, VERIFIED
 def timestamp(value: str) -> datetime:
     parsed = datetime.fromisoformat(value)
     if parsed.utcoffset() is None:
-        raise ValueError("La fecha debe incluir una zona horaria.")
+        raise ValueError("The timestamp must include a time zone.")
     return parsed.astimezone(timezone.utc)
 
 
@@ -61,7 +61,7 @@ class Pilot:
         path.parent.mkdir(parents=True, exist_ok=True)
         with _lock(path):
             if path.exists():
-                raise FileExistsError(f"El expediente ya existe: {path}")
+                raise FileExistsError(f"The case already exists: {path}")
             pilot = cls({"version": 1, "diagnostics": [], "actions": {}})
             pilot._append(snapshot, baseline)
             pilot._save(path)
@@ -70,7 +70,7 @@ class Pilot:
     def load(cls, path: Path):
         data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict) or data.get("version") != 1:
-            raise ValueError(f"Formato de expediente desconocido: {path}")
+            raise ValueError(f"Unknown case format: {path}")
         return cls(data)
 
     @classmethod
@@ -101,24 +101,24 @@ class Pilot:
         current = read_snapshot(report)
         latest = self.history[-1]
         if (current.domain, current.web_host) != (latest.domain, latest.web_host):
-            raise ValueError("El diagnóstico debe usar el mismo dominio de correo y nombre web del piloto.")
+            raise ValueError("The diagnostic must use the same email domain and web hostname as the pilot.")
         if current.timestamp <= latest.timestamp:
-            raise ValueError("El diagnóstico debe ser posterior al último registrado.")
+            raise ValueError("The diagnostic must be newer than the last recorded diagnostic.")
         self._append(current, report)
 
     def add_action(self, control: str, owner: str, due: date, description: str) -> None:
         latest = self.history[-1]
         observation = latest.observations.get(control)
         if observation is None or observation.status == VERIFIED:
-            raise ValueError(f"{control.upper()} no tiene una observación pendiente en el último diagnóstico.")
+            raise ValueError(f"{control.upper()} has no pending observation in the latest diagnostic.")
         if control in self.data["actions"]:
-            raise ValueError(f"El piloto ya tiene una acción para {control.upper()}.")
+            raise ValueError(f"The pilot already has an action for {control.upper()}.")
         if due < latest.timestamp.date():
-            raise ValueError("La fecha límite debe ser igual o posterior a la fecha del diagnóstico.")
+            raise ValueError("The due date must be on or after the diagnostic date.")
         owner = owner.strip()
         description = description.strip() or observation.action
         if not owner or not description:
-            raise ValueError("Indica un responsable y una descripción para la acción.")
+            raise ValueError("Provide an owner and a description for the action.")
         self.data["actions"][control] = {
             "control": control, "target": observation.target, "owner": owner,
             "due": due.isoformat(), "description": description, "criterion": observation.verification,
@@ -128,10 +128,10 @@ class Pilot:
     def mark_ready(self, control: str, at: datetime) -> None:
         action = self.data["actions"].get(control)
         if action is None:
-            raise ValueError(f"No hay una acción para {control.upper()}.")
+            raise ValueError(f"There is no action for {control.upper()}.")
         previous_dates = action["ready_at"]
         if at < timestamp(action["opened_at"]) or (previous_dates and at <= timestamp(previous_dates[-1])):
-            raise ValueError("La fecha de corrección debe respetar el orden de los eventos de la acción.")
+            raise ValueError("The correction timestamp must follow the order of the action's events.")
         previous_dates.append(at.isoformat())
 
     def summary(self) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
@@ -175,7 +175,7 @@ def _lock(path: Path):
     try:
         file = lock.open("x")
     except FileExistsError as error:
-        raise ValueError(f"El expediente está en edición: {path}") from error
+        raise ValueError(f"The case is currently being edited: {path}") from error
     try:
         with file:
             yield

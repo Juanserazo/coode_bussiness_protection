@@ -7,3 +7,8 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 /.idea/
+
+/.portal.sqlite3*
+
+/.portal-fastapi.sqlite3*
+/.keycloak-local/
