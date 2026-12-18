@@ -1,0 +1,79 @@
+name: Portal Browser Integration
+
+on:
+  pull_request:
+    branches: [develop, staging, main]
+  workflow_dispatch:
+    inputs:
+      frontend_ref:
+        description: Landing repository branch, tag, or commit that contains the portal browser tests
+        default: develop
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    if: github.event_name == 'workflow_dispatch' || vars.PORTAL_E2E_FRONTEND_REF != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+      PUBLIC_PORTAL_ENABLED: "true"
+      PORTAL_E2E_ORIGIN: http://127.0.0.1:4401
+    steps:
+      - name: Check out the API
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check out the landing
+        uses: actions/checkout@v6
+        with:
+          repository: Juanserazo/coode-bussines-protection-landing
+          ref: ${{ inputs.frontend_ref || vars.PORTAL_E2E_FRONTEND_REF }}
+          path: frontend
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the API dependencies
+        run: uv sync --locked --python 3.12
+
+      - name: Build the portal and install Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Run the portal against FastAPI
+        run: |
+          uv run --locked python tests/portal_browser_server.py frontend/dist > portal-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS "$PORTAL_E2E_ORIGIN/api/openapi.json" >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS "$PORTAL_E2E_ORIGIN/api/openapi.json" >/dev/null
+          npm --prefix frontend run test:e2e -- tests/portal.spec.js --workers=1
+
+      - name: Upload traces and server logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portal-integration-results
+          path: |
+            frontend/test-results/
+            portal-server.log
+          if-no-files-found: ignore

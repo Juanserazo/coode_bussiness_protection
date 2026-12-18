@@ -104,14 +104,16 @@ def check_txt(resolver, domain, control):
     return Finding(control, VERIFIED, policy, target=name, reason_code="policy_found")
 
 
-def check_mail(domain: str, timeout: float) -> list[Finding]:
-    try:
-        resolver = dns.resolver.Resolver()
-    except (OSError, dns.exception.DNSException):
-        resolver = dns.resolver.Resolver(configure=False)
+def check_mail(domain: str, timeout: float, *, controls=("mx", "spf", "dmarc"), resolver=None) -> list[Finding]:
+    if resolver is None:
+        try:
+            resolver = dns.resolver.Resolver()
+        except (OSError, dns.exception.DNSException):
+            resolver = dns.resolver.Resolver(configure=False)
     resolver.lifetime = timeout
-    return [
-        check_mx(resolver, domain),
-        check_txt(resolver, domain, "SPF"),
-        check_txt(resolver, domain, "DMARC"),
-    ]
+    checks = {
+        "mx": lambda: check_mx(resolver, domain),
+        "spf": lambda: check_txt(resolver, domain, "SPF"),
+        "dmarc": lambda: check_txt(resolver, domain, "DMARC"),
+    }
+    return [checks[control]() for control in controls]

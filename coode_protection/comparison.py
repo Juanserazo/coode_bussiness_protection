@@ -47,7 +47,7 @@ class Change:
 def _text(fields: dict, key: str) -> str:
     value = fields.get(key)
     if not isinstance(value, str) or not value.strip():
-        raise ValueError(f"El campo {key} debe contener texto.")
+        raise ValueError(f"Field {key} must contain text.")
     return value.strip()
 
 
@@ -56,15 +56,15 @@ def read_snapshot(path: Path) -> Snapshot:
     try:
         report = json.loads(read_diagnostic_json(path).decode("utf-8-sig"))
         if not isinstance(report, dict):
-            raise ValueError("Se esperaba un objeto JSON de diagnóstico.")
+            raise ValueError("Expected a diagnostic JSON object.")
         domain = _text(report, "dominio").lower().removesuffix(".")
         web_host = _text(report, "sitio").lower().removesuffix(".")
         timestamp = datetime.fromisoformat(_text(report, "fecha_utc"))
         if timestamp.utcoffset() is None:
-            raise ValueError("La fecha del diagnóstico debe indicar una zona horaria.")
+            raise ValueError("The diagnostic timestamp must include a time zone.")
         rows = report.get("hallazgos")
         if not isinstance(rows, list) or not rows:
-            raise ValueError("El informe debe incluir al menos un hallazgo.")
+            raise ValueError("The report must include at least one finding.")
 
         legacy_targets = {
             "mx": domain,
@@ -76,21 +76,21 @@ def read_snapshot(path: Path) -> Snapshot:
         observations = {}
         for row in rows:
             if not isinstance(row, dict):
-                raise ValueError("Cada hallazgo debe ser un objeto JSON.")
+                raise ValueError("Each finding must be a JSON object.")
             control_id = _text(row, "control_id" if "control_id" in row else "control").lower()
             if control_id in observations:
-                raise ValueError(f"Control duplicado en el informe: {control_id}.")
+                raise ValueError(f"Duplicate control in the report: {control_id}.")
             target = (
                 _text(row, "objetivo") if row.get("objetivo") is not None
                 else legacy_targets.get(control_id)
             )
             if not target:
-                raise ValueError(f"El control {control_id} necesita un objetivo.")
+                raise ValueError(f"Control {control_id} requires a target.")
             if "://" not in target:
                 target = target.lower().removesuffix(".")
             status = _text(row, "estado")
             if status not in {VERIFIED, NEEDS_REVIEW, UNVERIFIED}:
-                raise ValueError(f"Estado desconocido para {control_id}: {status}.")
+                raise ValueError(f"Unknown status for {control_id}: {status}.")
             reason = _text(row, "codigo_motivo") if row.get("codigo_motivo") is not None else None
             action = _text(row, "accion") if row.get("accion") else ""
             verification = _text(row, "verificacion") if row.get("verificacion") else ""
@@ -104,9 +104,9 @@ def read_snapshot(path: Path) -> Snapshot:
 
 def compare_snapshots(baseline: Snapshot, current: Snapshot) -> list[Change]:
     if baseline.domain != current.domain:
-        raise ValueError("Los informes deben corresponder al mismo dominio de correo.")
+        raise ValueError("The reports must use the same email domain.")
     if baseline.timestamp > current.timestamp:
-        raise ValueError("El informe base debe ser anterior o de la misma fecha que el actual.")
+        raise ValueError("The baseline report must be earlier than or equal to the current report.")
 
     controls = dict.fromkeys([*baseline.observations, *current.observations])
     changes = []

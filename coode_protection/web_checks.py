@@ -9,11 +9,11 @@ import httpx
 from .models import Finding, NEEDS_REVIEW, UNVERIFIED, VERIFIED
 
 
-def check_tls(web_host, timeout):
+def check_tls(web_host, timeout, *, address=None):
     context = ssl.create_default_context()
     verification = "Repetir la conexión HTTPS y comprobar nombre, confianza y vigencia."
     try:
-        with socket.create_connection((web_host, 443), timeout=timeout) as connection:
+        with socket.create_connection((address or web_host, 443), timeout=timeout) as connection:
             with context.wrap_socket(connection, server_hostname=web_host) as tls:
                 expiration = tls.getpeercert()["notAfter"]
     except ssl.SSLCertVerificationError as error:
@@ -39,12 +39,18 @@ def check_tls(web_host, timeout):
     return Finding("TLS", VERIFIED, evidence, target=web_host, reason_code="tls_certificate_valid")
 
 
-def check_https(web_host, timeout):
+def check_https(web_host, timeout, *, address=None):
     url = f"https://{web_host}/"
+    request_url = url
+    options = {}
+    if address is not None:
+        host = f"[{address}]" if ":" in address else address
+        request_url = f"https://{host}/"
+        options = {"headers": {"Host": web_host}, "extensions": {"sni_hostname": web_host}}
     try:
         with httpx.Client(timeout=timeout, follow_redirects=False, trust_env=False,
                           verify=ssl.create_default_context()) as client:
-            with client.stream("GET", url) as response:
+            with client.stream("GET", request_url, **options) as response:
                 code = response.status_code
     except httpx.RequestError as error:
         return Finding(

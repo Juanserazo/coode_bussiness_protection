@@ -80,10 +80,10 @@ def test_invalid_updates_leave_the_pilot_unchanged(tmp_path, capsys):
     command("start", case, base)
     original = case.read_bytes()
     for arguments, error in [
-        (("start", case, base), "expediente ya existe"),
-        (("check", case, base), "posterior al último"),
-        (("check", case, invalid_web), "mismo dominio de correo y nombre web"),
-        (("action", "add", case, "tls", "--owner", "IT", "--due", "2026-01-31"), "observación pendiente"),
+        (("start", case, base), "case already exists"),
+        (("check", case, base), "newer than the last recorded"),
+        (("check", case, invalid_web), "same email domain and web hostname"),
+        (("action", "add", case, "tls", "--owner", "IT", "--due", "2026-01-31"), "pending observation"),
     ]:
         with pytest.raises(SystemExit):
             command(*arguments)

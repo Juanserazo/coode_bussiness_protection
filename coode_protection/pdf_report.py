@@ -189,12 +189,13 @@ def _page_background(canvas, document, *, overview, cover_title, subtitle, detai
     canvas.restoreState()
 
 
-def _metadata(domain: str, web_host: str, timestamp: datetime) -> Table:
+def _metadata(domain: str | None, web_host: str, timestamp: datetime) -> Table:
     rows = [
-        [_paragraph("Dominio de correo", FIELD), _paragraph(domain, VALUE)],
         [_paragraph("Nombre web", FIELD), _paragraph(web_host, VALUE)],
         [_paragraph("Fecha de revisión", FIELD), _paragraph(f"{timestamp:%Y-%m-%d %H:%M} UTC", VALUE)],
     ]
+    if domain is not None:
+        rows.insert(0, [_paragraph("Dominio de correo", FIELD), _paragraph(domain, VALUE)])
     table = Table(rows, colWidths=[135, CONTENT_WIDTH - 135], splitInRow=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), WHITE),
@@ -449,4 +450,21 @@ def render_pdf(
 
     if qr_payload is not None:
         story.append(_comparison_qr(qr_payload))
+    controls = {finding.control for finding in findings}
+    if controls != CONTROL_NAMES.keys():
+        subtitle = ", ".join(finding.control for finding in findings) or "Diagnóstico"
+        return build_portrait_pdf(story, title=domain, subtitle=subtitle)
     return build_portrait_pdf(story, title=domain)
+
+
+def render_certificate_pdf(web_host: str, timestamp: datetime, finding: Finding) -> bytes:
+    """Render the result of a single TLS check in the shared portrait layout."""
+    story = [
+        _metadata(None, web_host, timestamp),
+        Spacer(1, 18),
+        _control_details(finding, *describe_controls("", web_host)["TLS"]),
+    ]
+    return build_portrait_pdf(
+        story, title=f"Certificado y vigencia - {web_host}",
+        cover_title=("Certificado y vigencia", "Revisión puntual"), subtitle="Control C04 · TLS",
+    )
