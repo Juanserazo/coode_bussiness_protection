@@ -113,6 +113,95 @@ uv run --locked --no-dev python entrypoint.py remediation report reports/pilots/
 
 Use a later JSON from the same email domain and website for every check. Cases under `reports/pilots/` are excluded from Git. The analyst starts each review manually; the pilot keeps the diagnostic history and calculates the action status.
 
+## Seguridad 360 local portal
+
+The Astro frontend uses FastAPI, SQLAlchemy and Alembic. Keycloak handles registration and sign-in via OpenID Connect with Authorization Code and PKCE. The C35 demo evaluates the fictional `checkout-demo` component against the synthetic notice `COODE-DEMO-001`.
+
+Use `http://localhost:4321` for the frontend and `http://localhost:8080` for Keycloak. These match the exact redirects configured in the development realm.
+
+```sh
+docker compose -f compose.keycloak.yml up -d
+uv sync --locked --python 3.12
+uv run --locked alembic upgrade head
+uv run --locked python -m uvicorn coode_portal.asgi:app --host 127.0.0.1 --port 8766
+```
+
+If Docker is unavailable, install a supported Java release and use the Keycloak distribution. Copy `keycloak/coode-realm.json` into the distribution's `data/import/` directory, then run `bin/kc.bat start-dev --import-realm --http-host=127.0.0.1 --hostname=http://localhost:8080` on Windows.
+
+Run `npm ci` and `npm run dev` in the Astro repository. Open [the customer portal](http://localhost:4321/portal/) to register an identity with Keycloak and then create a company in Astro. Authorize a demo store, open the first PDF, and simulate a source update with scenario A to verify the alert closes and a second PDF appears.
+
+After signing in, create a company or join an existing one with a single-use invitation. The owner can issue 48-hour invitations, cancel unused invitations, and revoke read-only access. Each account belongs to one company in this version.
+
+### Run a public diagnostic from the portal
+
+In **Diagnóstico puntual**, sign in as a company owner, enter a domain such as example.com, optionally enter a different web hostname, and select MX, SPF, DMARC, TLS, or HTTPS. Select **Ejecutar diagnóstico**. This read-only run uses a public DNS resolver and public web addresses. It does not require a DNS proof. Each run stores the selected findings and a single portrait PDF with the same embedded JSON used by the CLI comparison. The company's read-only members can view its saved diagnostics and PDFs.
+
+### Manage your company and domains
+
+Users can see their username and company role in **Mi cuenta**. **Gestionar acceso en Keycloak** opens the identity provider's account console. **Empresa** contains a separate company profile and the owner's membership controls. The owner can update the company name there. In **Dominios**, use **Gestionar autorización** and **Retirar dominio** to remove a domain from the active list while retaining its reports. To restore the asset, open **Dominios retirados** and choose **Volver a autorizar**. The portal issues a fresh TXT value and requires verification before any scoped review.
+
+### Verify an asset for a scoped review
+
+In **Activos de mi empresa**, add an authorized hostname. Publish the displayed TXT value at the displayed DNS name and choose **Verificar DNS**. Once verified, choose controls and a mode, review the selection, and confirm it. Select **Certificado y vigencia** and **Una vez**, then confirm the scope to run C04. The portal stores the TLS finding and its PDF together and shows the result to the company and the COODE console. An inconclusive connection still produces evidence and a PDF. The public diagnostic supports the five Base controls. Scheduled monitoring remains pending. The C35 store demo runs separately.
+
+The portal uses a small ports-and-adapters design for C04. FastAPI authenticates and scopes the request, and SQLAlchemy saves the observation and PDF. The certificate use case takes the TLS probe, clock, and PDF renderer as dependencies. Its network adapter connects to a resolved public address while keeping the original hostname for certificate validation. The CLI and portal reuse the same TLS check and portrait layout.
+
+[The COODE console](http://localhost:4321/operacion/) requires a separate internal account. Sign in once with its Keycloak identity, then find its issuer and subject and grant access from the local service terminal.
+
+```sh
+uv run --locked python -m coode_portal.admin list-accounts
+uv run --locked python -m coode_portal.admin grant-operator http://localhost:8080/realms/coode <subject>
+```
+
+Use a different browser session for customers and staff. A company with its own data cannot be promoted to operator.
+
+### Import data from the previous portal
+
+Stop the previous portal before importing. The importer reads `.portal.sqlite3` in read-only mode and copies into an empty database after `alembic upgrade head`. The default new file is `.portal-fastapi.sqlite3`. It preserves company and asset identifiers, observations, alerts, and the original PDF bytes. It leaves legacy credentials and sessions behind.
+
+```sh
+uv run --locked python -m coode_portal.admin import-django .portal.sqlite3
+```
+
+After the owner signs in once with Keycloak, use `list-accounts` to identify the legacy username and the verified Keycloak subject. Link those accounts only after validating who owns the existing company.
+
+```sh
+uv run --locked python -m coode_portal.admin link-account <legacy-username> http://localhost:8080/realms/coode <subject>
+```
+
+The owner signs out and back in to access the imported company. A matching username alone never grants access to imported data.
+
+For a hosted frontend, proxy `/api` to FastAPI and set `COODE_WEB_ORIGIN`, `COODE_OIDC_ISSUER`, `COODE_OIDC_CLIENT_ID`, `COODE_OIDC_CLIENT_SECRET` for a confidential client, `COODE_PORTAL_HOSTS`, `COODE_PORTAL_SECRET_KEY` and `COODE_DATABASE_URL` as appropriate. Use a deployed Keycloak realm with the exact production callback and logout URLs, not the development realm.
+
+## API documentation
+
+Open [Swagger UI](http://localhost:8766/api/docs) or [the OpenAPI schema](http://localhost:8766/api/openapi.json). Routes are grouped by account and session, company access, verified domains, public diagnostics, stores, inventory sources, and internal operations. Sign in to the portal on the same hostname first to try session-protected endpoints from Swagger. Inventory sources use their own credentials.
+
+API documentation and error details are in English. The portal uses stable error codes to render Spanish messages. Customer evidence and PDFs retain their Spanish wording and the diagnostic JSON format used by the CLI comparison.
+
+The FastAPI routers in coode_portal/infrastructure/http/routes expose the existing API contract. The composition root in coode_portal/api.py selects the identity adapter, and coode_portal/infrastructure/bootstrap.py wires request-scoped application services.
+
+### Backend architecture
+
+- coode_portal/domain contains framework-free account identities, domain rules, and the C35 inventory evaluation.
+- coode_portal/application coordinates use cases for authentication, companies, domains, diagnostics, stores, and operations. Repository and provider interfaces are declared alongside their consumers.
+- coode_portal/infrastructure contains the inbound FastAPI adapter and the outbound SQLAlchemy, OIDC, DNS, web, and PDF adapters. The command-line diagnostic and the portal reuse the same checks and report rendering.
+
+### Switching the sign-in provider
+
+For a compatible OpenID Connect provider, configure COODE_OIDC_ISSUER, COODE_OIDC_CLIENT_ID, COODE_OIDC_CLIENT_SECRET when required, and COODE_OIDC_TOKEN_AUTH_METHOD when the provider uses a different client authentication method. Set COODE_OIDC_ACCOUNT_URL if the provider exposes an account console. Register the existing callback path /api/auth/callback and the portal's post-logout location in the provider. For a different protocol, implement the IdentityProvider port in coode_portal/application/identity.py and supply the adapter to create_app.
+
+Accounts are scoped by issuer and subject. An account from a different provider starts without company access, even if its username matches an existing account. To retain a company's existing account, verify the replacement identity and use python -m coode_portal.admin relink-identity with the old issuer, old subject, new issuer, and new subject, before the replacement identity is linked to another local account. This retains the local account ID and invalidates sessions bound to the old identity.
+
+### Tracing requests
+
+The API adds a new X-Request-ID header to each response and writes a JSON completion event. Keep that header when reporting a failed operation. The event records the endpoint template, operation, HTTP status, duration, and available local actor and resource IDs. Diagnostic events include the number of checks and how many need attention. The logs omit bodies, credentials, cookies, query parameters, TXT values, and diagnostic evidence. Start Uvicorn with --no-access-log to use only the application request logs.
+
+### Portal browser integration
+
+The landing workflow runs the browser suite on desktop and mobile with deterministic API fixtures. The backend **Portal Browser Integration** workflow runs the same portal suite against FastAPI and an isolated SQLite database, using a test identity provider and simulated DNS and network responses. Run it manually with a landing ref that contains the portal suite, or set the PORTAL_E2E_FRONTEND_REF repository variable to run it on pull requests.
+The integration server lives under tests and creates a new database on each start. It serves an Astro build created with PUBLIC_PORTAL_ENABLED=true and generates real PDFs through the production renderer.
+
 ## Project layout
 
 | Path | Purpose |
@@ -133,6 +222,7 @@ The development environment includes pytest. The suite covers all five controls,
 ```sh
 uv sync --locked --python 3.12
 uv run --locked pytest -v
+uv run --locked ruff check .
 ```
 
 Use `example.com` for a separate live test. Check the statuses in the report to see which network checks completed.
