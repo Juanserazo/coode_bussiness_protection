@@ -54,3 +54,14 @@ def report(observation_id: int, user: User, services: RequestServices):
         services.stores.pdf(user, observation_id), media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="coode-c35-{observation_id}.pdf"'},
     )
+
+
+@router.get(
+    "/woocommerce-reports/{observation_id}", summary="Download a WooCommerce trial report", response_class=Response,
+    responses={**error_responses(401, 404), 200: {"content": {"application/pdf": {}}}},
+)
+def woocommerce_report(observation_id: int, user: User, services: RequestServices):
+    return Response(
+        services.stores.woocommerce_pdf(user, observation_id), media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="coode-tienda-{observation_id}.pdf"'},
+    )
