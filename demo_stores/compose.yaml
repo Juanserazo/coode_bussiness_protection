@@ -1,0 +1,22 @@
+name: coode-demo-stores
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: demo_stores/Dockerfile
+    environment:
+      COODE_DATABASE_URL: sqlite:////data/portal.sqlite3
+    ports:
+      - "127.0.0.1:${DEMO_API_PORT:-8766}:8766"
+    volumes:
+      - demo-data:/data
+      - ./.runtime:/app/demo_stores/.runtime
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8766/api/openapi.json')"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  demo-data:

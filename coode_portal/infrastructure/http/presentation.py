@@ -32,4 +32,9 @@ def store_response(asset):
     response = {**asset, "latest": observation_response(asset["latest"])}
     if "history" in asset:
         response["history"] = [observation_response(observation) for observation in asset["history"]]
+    inventory = asset.get("woocommerce_inventory")
+    if inventory and inventory["evaluation"]:
+        response["woocommerce_inventory"] = {
+            **inventory, "report_url": f"/api/woocommerce-reports/{inventory['id']}",
+        }
     return response

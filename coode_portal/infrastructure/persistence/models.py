@@ -42,6 +42,20 @@ class Asset(Base):
     )
 
 
+class WooCommerceInventory(Base):
+    __tablename__ = "woocommerce_inventory"
+    __table_args__ = (UniqueConstraint("asset_id", "event_id", name="unique_woocommerce_event"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    asset_id: Mapped[int] = mapped_column(ForeignKey("assets.id"), index=True)
+    event_id: Mapped[str] = mapped_column(String(36))
+    observed_at = mapped_column(UtcDateTime, nullable=False)
+    received_at = mapped_column(UtcDateTime, default=utc_now, nullable=False)
+    data: Mapped[dict] = mapped_column(JSON)
+    evaluation: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    report: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True, deferred_raiseload=True)
+
+
 class Observation(Base):
     __tablename__ = "observations"
     __table_args__ = (UniqueConstraint("asset_id", "event_id", name="unique_source_event"),)

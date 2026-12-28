@@ -20,8 +20,12 @@ class StoreRepository(Protocol):
     def simulate(self, actor: Actor, asset_id: int, snapshot: Snapshot) -> bool: ...
     def revoke(self, actor: Actor, asset_id: int, now: datetime) -> bool: ...
     def pdf(self, actor: Actor, observation_id: int) -> bytes | None: ...
+    def woocommerce_pdf(self, actor: Actor, observation_id: int) -> bytes | None: ...
     def authorized_source(self, asset_id: int, digest: str) -> bool: ...
     def ingest(self, asset_id: int, digest: str, snapshot: Snapshot) -> tuple[int, str, bool] | None: ...
+    def ingest_woocommerce(
+        self, asset_id: int, digest: str, event_id: str, observed_at: datetime, data: dict,
+    ) -> tuple[int, bool] | None: ...
 
 
 class OperationsRepository(Protocol):
@@ -93,6 +97,31 @@ class Stores:
             raise invalid_key
         observation_id, status, created = result
         return {"observation": observation_id, "status": status, "component": COMPONENT}, created
+
+
+    def ingest_woocommerce(self, asset_id: int, token: str, event_id: str, observed_at: datetime, data: dict):
+        invalid_key = ServiceProblem(Kind.UNAUTHENTICATED, "source_key_required", "The inventory source requires a valid key.")
+        if not token or len(token) > 128:
+            raise invalid_key
+        digest = source_digest(token)
+        if not self.repo.authorized_source(asset_id, digest):
+            raise invalid_key
+        if observed_at.utcoffset() is None or observed_at > self.now():
+            raise ServiceProblem(Kind.BAD_REQUEST, "invalid_inventory_snapshot", "Provide a valid observation time with a time zone.")
+        try:
+            result = self.repo.ingest_woocommerce(asset_id, digest, event_id, observed_at, data)
+        except InvalidReading as error:
+            raise ServiceProblem(Kind.BAD_REQUEST, "invalid_inventory_snapshot", str(error)) from error
+        if result is None:
+            raise invalid_key
+        return result
+
+
+    def woocommerce_pdf(self, actor: Actor, observation_id: int):
+        content = self.repo.woocommerce_pdf(actor, observation_id)
+        if content is None:
+            raise ServiceProblem(Kind.NOT_FOUND, "report_not_found", "Report not found.")
+        return content
 
 
 class Operations:

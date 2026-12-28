@@ -115,22 +115,70 @@ Use a later JSON from the same email domain and website for every check. Cases u
 
 ## Seguridad 360 local portal
 
-The Astro frontend uses FastAPI, SQLAlchemy and Alembic. Keycloak handles registration and sign-in via OpenID Connect with Authorization Code and PKCE. The C35 demo evaluates the fictional `checkout-demo` component against the synthetic notice `COODE-DEMO-001`.
+The portal uses FastAPI, SQLAlchemy and Alembic. Keycloak handles registration and sign-in via OpenID Connect with Authorization Code and PKCE. The [Astro frontend repository](https://github.com/Juanserazo/coode-bussines-protection-landing) provides the landing page, the customer portal and the COODE operations console. Use frontend and backend revisions that both include the WooCommerce lab changes to demonstrate that flow.
 
-Use `http://localhost:4321` for the frontend and `http://localhost:8080` for Keycloak. These match the exact redirects configured in the development realm.
+### Start the services
 
-```sh
+Install Python 3.12, `uv`, Docker with Compose, and the Node.js version required by the frontend repository. Clone both repositories and open a terminal in the backend root. On Windows, start Docker Desktop before running Compose.
+
+| Component | Local URL | How it starts |
+| --- | --- | --- |
+| Keycloak | `http://localhost:8080` | Backend repository, `compose.keycloak.yml`. |
+| FastAPI | `http://127.0.0.1:8766` | Uvicorn, with the portal database migrated first. |
+| Astro | `http://localhost:4321` | Frontend repository, in a separate terminal. |
+| WooCommerce lab | `http://127.0.0.1:8082` | Optional, see the [WooCommerce lab guide](woocommerce_lab/README.md). |
+
+**Backend in Windows PowerShell**
+
+```powershell
 docker compose -f compose.keycloak.yml up -d
 uv sync --locked --python 3.12
+
+New-Item -ItemType Directory -Force 'demo_stores/.runtime/portal-local' | Out-Null
+$env:COODE_DATABASE_URL = 'sqlite:///demo_stores/.runtime/portal-local/portal.sqlite3'
+
 uv run --locked alembic upgrade head
+uv run --locked alembic current
 uv run --locked python -m uvicorn coode_portal.asgi:app --host 127.0.0.1 --port 8766
 ```
 
+**Backend in Bash (Linux, macOS, WSL or Git Bash)**
+
+```bash
+docker compose -f compose.keycloak.yml up -d
+uv sync --locked --python 3.12
+
+mkdir -p demo_stores/.runtime/portal-local
+export COODE_DATABASE_URL=sqlite:///demo_stores/.runtime/portal-local/portal.sqlite3
+
+uv run --locked alembic upgrade head
+uv run --locked alembic current
+uv run --locked python -m uvicorn coode_portal.asgi:app --host 127.0.0.1 --port 8766
+```
+
+Keep `COODE_DATABASE_URL` consistent in Uvicorn, Alembic and the operator commands. Run them with the backend repository root as the working directory. The isolated example keeps prior test data when you restart it. Use a new subdirectory for a clean run. When the variable is unset, FastAPI and Alembic default to `.portal-fastapi.sqlite3` in the backend root. After the lab migrations, `alembic current` should report `c3a1e5db8472 (head)`.
+
+**PyCharm.** Select the backend `.venv` interpreter. Create a Python configuration with module `uvicorn`, parameters `coode_portal.asgi:app --host 127.0.0.1 --port 8766` and the backend root as the working directory. Set the same database explicitly in **Environment variables**, for example `PYTHONUNBUFFERED=1;COODE_DATABASE_URL=sqlite:///demo_stores/.runtime/portal-local/portal.sqlite3`. Run Alembic with that setting before starting the API. If the virtual environment is already synced and `uv` is unavailable in PowerShell, use `.\.venv\Scripts\python.exe -m alembic upgrade head`.
+
 If Docker is unavailable, install a supported Java release and use the Keycloak distribution. Copy `keycloak/coode-realm.json` into the distribution's `data/import/` directory, then run `bin/kc.bat start-dev --import-realm --http-host=127.0.0.1 --hostname=http://localhost:8080` on Windows.
 
-Run `npm ci` and `npm run dev` in the Astro repository. Open [the customer portal](http://localhost:4321/portal/) to register an identity with Keycloak and then create a company in Astro. Authorize a demo store, open the first PDF, and simulate a source update with scenario A to verify the alert closes and a second PDF appears.
+**Frontend.** In a separate terminal at the Astro repository root, run `npm.cmd ci --include=dev` and `npm.cmd run dev` in Windows PowerShell. In Bash, use `npm ci --include=dev` and `npm run dev`. Astro proxies `/api` to `http://127.0.0.1:8766` by default. Open [the customer portal](http://localhost:4321/portal/) using `localhost:4321`, since that host and port match the callback in the local Keycloak realm.
 
 After signing in, create a company or join an existing one with a single-use invitation. The owner can issue 48-hour invitations, cancel unused invitations, and revoke read-only access. Each account belongs to one company in this version.
+
+### Choose a store demonstration
+
+| Flow | What it proves | Instructions |
+| --- | --- | --- |
+| WooCommerce lab | Read the real PHP, WordPress and WooCommerce versions and active plugins from a local store. Poll for inventory changes and generate a PDF for a fictional notice. | [Connect the WooCommerce lab and run the collector](woocommerce_lab/README.md). |
+| Santiago's three stores | Send simulated readings to the existing API, reproduce the three outcomes and verify the case A closure with the before-and-after PDFs. | [Run the three-store demo](demo_stores/README.md). |
+| Portal-only case A | Open **Tiendas**, connect a store with **Tienda A · pendiente de corrección**, open its first PDF, and choose **Simular actualización de la fuente**. The second reading closes the case and produces another PDF. | Use a company owner in the local portal. |
+
+The WooCommerce collector can run every 15 seconds for a live demo. It runs while its terminal is open. A plugin change updates the inventory and the chart. The trial notice evaluates the WooCommerce version, so toggling an unrelated plugin does not close an example case. Use the case A flow to demonstrate a verified closure. Registering or revising a bulletin to trigger reevaluation, and demonstrating the provider patch evidence for store B, remain separate P0 work.
+
+### Stop or restart the local suite
+
+Press **Ctrl+C** in the collector, Astro and Uvicorn terminals, or stop Uvicorn from PyCharm. Run `docker compose -f compose.keycloak.yml stop` to stop the local Keycloak service. If you started the WooCommerce lab, run `docker compose --env-file woocommerce_lab/.env -f woocommerce_lab/compose.yaml stop`. Starting them again with the same settings keeps the WordPress installation and Keycloak identities. To reset only the portal, point both Alembic and FastAPI at a new SQLite file and apply the migrations. Keep prior databases and Docker volumes if you still need the data.
 
 ### Run a public diagnostic from the portal
 
@@ -146,14 +194,16 @@ In **Activos de mi empresa**, add an authorized hostname. Publish the displayed 
 
 The portal uses a small ports-and-adapters design for C04. FastAPI authenticates and scopes the request, and SQLAlchemy saves the observation and PDF. The certificate use case takes the TLS probe, clock, and PDF renderer as dependencies. Its network adapter connects to a resolved public address while keeping the original hostname for certificate validation. The CLI and portal reuse the same TLS check and portrait layout.
 
-[The COODE console](http://localhost:4321/operacion/) requires a separate internal account. Sign in once with its Keycloak identity, then find its issuer and subject and grant access from the local service terminal.
+### Enable the local COODE operations console
+
+[The COODE console](http://localhost:4321/operacion/) requires a separate internal account. Use a separate browser profile or private window, sign in once with a second Keycloak identity through the customer portal and leave the registration screen without creating or joining a company. In a terminal using the same `COODE_DATABASE_URL` as FastAPI, look up that identity and use its issuer and subject to grant access.
 
 ```sh
 uv run --locked python -m coode_portal.admin list-accounts
 uv run --locked python -m coode_portal.admin grant-operator http://localhost:8080/realms/coode <subject>
 ```
 
-Use a different browser session for customers and staff. A company with its own data cannot be promoted to operator.
+Reload the console with the operator session to see the registered companies, stores, domains and open cases. The customer session remains scoped to its own company. The final value on each row of `list-accounts` is the subject. Replace `<subject>` with the value for the second account before running the command.
 
 ### Import data from the previous portal
 
@@ -209,6 +259,10 @@ The integration server lives under tests and creates a new database on each star
 | `entrypoint.py` | Orchestrator for the console menu, diagnostics, and follow-up reports. |
 | `coode_diagnostic.py` | CLI entry point for the Base diagnostic. |
 | `coode_protection/` | Shared finding model, DNS and web checks, orchestration, and report generation. |
+| `coode_portal/` | FastAPI application, use cases, identity, persistence, and portal reports. |
+| `alembic/` | Portal database migrations. |
+| `demo_stores/` | Santiago's reproducible three-store scenario with synthetic readings. |
+| `woocommerce_lab/` | Local WooCommerce shop and inventory collector. |
 | `scripts/` | Internal tools. Run them from the project root with `python -m scripts.module_name`. |
 | `tests/` | Automated tests with simulated network responses. |
 | `reports/` | Local PDF and JSON output. Override the directory with `--output`. |

@@ -141,6 +141,59 @@ def test_source_authorization_idempotency_and_revocation(database, monkeypatch):
     assert client.post(source["ingest_url"], json=payload, headers=headers).status_code == 401
 
 
+def test_woocommerce_inventory_is_scoped_and_keeps_demo_findings_separate(database, monkeypatch):
+    owner = signed_in(monkeypatch, "woocommerce-owner")
+    other = signed_in(monkeypatch, "woocommerce-other")
+    register(owner, "WooCommerce owner")
+    register(other, "Another company")
+    asset = connect(owner, "")
+    route = f"/api/sources/{asset['id']}/woocommerce-inventory"
+    detail_route = f"/api/assets/{asset['id']}"
+    headers = {"Authorization": f"Bearer {asset['token']}"}
+    now = utc_now()
+    reading = {
+        "event_id": str(uuid4()), "observed_at": (now - timedelta(seconds=1)).isoformat(),
+        "php_version": "8.3.12", "wordpress_version": "6.8", "woocommerce_version": "10.0.0",
+        "active_plugins": [{"key": "woocommerce/woocommerce.php", "name": "WooCommerce", "version": "10.0.0"}],
+    }
+    assert owner.post(route, json=reading).status_code == 401
+    recorded = owner.post(route, json=reading, headers=headers)
+    assert recorded.status_code == 201, recorded.text
+    repeated = owner.post(route, json=reading, headers=headers)
+    assert repeated.status_code == 200
+    assert repeated.json() == recorded.json()
+    changed = owner.post(route, json={**reading, "php_version": "8.4.0"}, headers=headers)
+    assert changed.status_code == 400
+    older = {**reading, "event_id": str(uuid4()), "observed_at": (now - timedelta(minutes=1)).isoformat(),
+             "php_version": "8.2.0"}
+    assert owner.post(route, json=older, headers=headers).status_code == 201
+    detail = owner.get(detail_route).json()
+    inventory = detail["woocommerce_inventory"]
+    assert inventory["php_version"] == "8.3.12"
+    assert inventory["active_plugins"] == reading["active_plugins"]
+    assert inventory["evaluation"]["status"] == "applies"
+    report_url = inventory["report_url"]
+    first_pdf = owner.get(report_url)
+    assert first_pdf.status_code == 200
+    assert first_pdf.content.startswith(b"%PDF-")
+    assert other.get(report_url).status_code == 404
+    assert detail["history"] == []
+    assert detail["alerts"] == []
+    assert other.get(detail_route).status_code == 404
+    newer = {**reading, "event_id": str(uuid4()), "observed_at": now.isoformat(), "woocommerce_version": "11.4.2"}
+    assert owner.post(route, json=newer, headers=headers).status_code == 201
+    updated = owner.get(detail_route).json()
+    latest = updated["woocommerce_inventory"]
+    assert latest["evaluation"]["status"] == "discarded"
+    assert latest["report_url"] != report_url
+    assert owner.get(latest["report_url"]).status_code == 200
+    assert updated["woocommerce_reports"][0]["report_url"] == latest["report_url"]
+    assert report_url in [report["report_url"] for report in updated["woocommerce_reports"]]
+    assert owner.get(report_url).content == first_pdf.content
+    assert owner.post(f"{detail_route}/revoke", json={}).status_code == 200
+    assert owner.post(route, json=reading, headers=headers).status_code == 401
+
+
 def test_company_invitations_give_scoped_read_access_until_revoked(database, monkeypatch):
     owner, reader, outsider = [signed_in(monkeypatch, name) for name in ("owner", "reader", "outsider")]
     register(owner, "Empresa")
@@ -565,7 +618,7 @@ def test_trace_omits_query_and_credentials_and_correlates_errors(database, caplo
         assert value not in record.getMessage()
 
 
-def test_openapi_describes_every_json_response_and_the_three_downloads():
+def test_openapi_describes_every_json_response_and_pdf_downloads():
     schema = app.openapi()
     json_operations = 0
     pdf_operations = 0
@@ -581,4 +634,4 @@ def test_openapi_describes_every_json_response_and_the_three_downloads():
                 json_schema = content["application/json"]["schema"]
                 assert "$ref" in json_schema or json_schema["type"] == "array" and "$ref" in json_schema["items"]
                 json_operations += 1
-    assert (json_operations, pdf_operations) == (25, 3)
+    assert (json_operations, pdf_operations) == (27, 4)

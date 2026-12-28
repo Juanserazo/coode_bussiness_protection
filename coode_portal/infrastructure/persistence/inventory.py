@@ -4,8 +4,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from ...domain.inventory import InvalidReading, InventoryConflict, Transition, assess, case_transition
-from .models import Alert, Asset, Company, Observation, Report, WebAsset
+from ...domain.woocommerce_advisory import evaluate
+from .models import Alert, Asset, Company, Observation, Report, WebAsset, WooCommerceInventory
 from ..reporting import OUTCOME_TEXT, STATUS_LABELS, TRANSITION_TEXT
+from ..woocommerce_reporting import render_woocommerce_report
 from .access import company_scope
 from .domains import web_asset_payload
 
@@ -60,11 +62,27 @@ class SqlStores:
         if asset is None:
             return None
         history = asset.observations
+        inventory = self.db.scalar(select(WooCommerceInventory).where(
+            WooCommerceInventory.asset_id == asset.id,
+        ).order_by(WooCommerceInventory.observed_at.desc(), WooCommerceInventory.id.desc()).limit(1))
+        recent_reviews = self.db.execute(select(
+            WooCommerceInventory.id, WooCommerceInventory.observed_at, WooCommerceInventory.evaluation,
+        ).where(
+            WooCommerceInventory.asset_id == asset.id, WooCommerceInventory.evaluation.is_not(None),
+        ).order_by(WooCommerceInventory.observed_at.desc(), WooCommerceInventory.id.desc()).limit(10))
         alerts = self.db.scalars(select(Alert).where(Alert.asset_id == asset.id).order_by(Alert.id.desc()))
         return {
             **asset_payload(asset, history[0] if history else None),
             "can_manage": not actor.is_staff and asset.company.owner_id == actor.id and asset.revoked_at is None,
             "history": [observation_payload(observation) for observation in history],
+            "woocommerce_inventory": {
+                **inventory.data, "id": inventory.id, "observed_at": inventory.observed_at,
+                "evaluation": inventory.evaluation,
+            } if inventory else None,
+            "woocommerce_reports": [
+                {"observed_at": observed_at, "label": evaluation["label"], "report_url": f"/api/woocommerce-reports/{row_id}"}
+                for row_id, observed_at, evaluation in recent_reviews
+            ],
             "alerts": [{
                 "opened_version": alert.opened_by.version,
                 "closed_version": alert.closed_by.version if alert.closed_by else None,
@@ -110,6 +128,43 @@ class SqlStores:
         return self.db.scalar(select(Asset.id).where(
             Asset.id == asset_id, Asset.source_key_digest == digest, Asset.revoked_at.is_(None),
         )) is not None
+
+    def ingest_woocommerce(self, asset_id, digest, event_id, observed_at, data):
+        lock = self.db.execute(update(Asset).where(
+            Asset.id == asset_id, Asset.source_key_digest == digest, Asset.revoked_at.is_(None),
+            Asset.scenario == "",
+        ).values(id=Asset.id))
+        if not lock.rowcount:
+            return None
+        existing = self.db.scalar(select(WooCommerceInventory).where(
+            WooCommerceInventory.asset_id == asset_id, WooCommerceInventory.event_id == event_id,
+        ))
+        if existing:
+            if (existing.observed_at, existing.data) != (observed_at, data):
+                raise InvalidReading("The event ID has already been used with different data.")
+            self.db.commit()
+            return existing.id, False
+        previous = self.db.scalar(select(WooCommerceInventory).where(
+            WooCommerceInventory.asset_id == asset_id, WooCommerceInventory.observed_at < observed_at,
+        ).order_by(WooCommerceInventory.observed_at.desc(), WooCommerceInventory.id.desc()).limit(1))
+        evaluation = evaluate(data, previous.data if previous else None)
+        report = render_woocommerce_report(
+            self.db.get(Asset, asset_id).name, data, observed_at,
+            previous.observed_at if previous else None, evaluation,
+        )
+        reading = WooCommerceInventory(
+            asset_id=asset_id, event_id=event_id, observed_at=observed_at, data=data,
+            evaluation=evaluation, report=report,
+        )
+        self.db.add(reading)
+        self.db.commit()
+        return reading.id, True
+
+    def woocommerce_pdf(self, actor, observation_id):
+        query = select(WooCommerceInventory.report).where(WooCommerceInventory.id == observation_id)
+        if not actor.is_staff:
+            query = query.join(Asset).join(Company).where(company_scope(actor))
+        return self.db.scalar(query)
 
     def ingest(self, asset_id, digest, snapshot):
         lock = self.db.execute(update(Asset).where(

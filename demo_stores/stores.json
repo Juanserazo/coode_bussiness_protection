@@ -1,0 +1,24 @@
+[
+  {
+    "key": "a",
+    "company": "Empresa A (ensayo)",
+    "store": "tienda-a.example.com",
+    "version": "1.0.0",
+    "expected_status": "applies",
+    "followup_version": "2.0.0"
+  },
+  {
+    "key": "b",
+    "company": "Empresa B (ensayo)",
+    "store": "tienda-b.example.com",
+    "version": "2.0.0",
+    "expected_status": "discarded"
+  },
+  {
+    "key": "c",
+    "company": "Empresa C (ensayo)",
+    "store": "tienda-c.example.com",
+    "version": "",
+    "expected_status": "unknown"
+  }
+]

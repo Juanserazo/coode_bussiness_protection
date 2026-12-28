@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer, WithJsonSchema
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, WithJsonSchema
 
 
 def iso_timestamp(value: datetime) -> str:
@@ -173,10 +173,59 @@ class StoreAlert(BaseModel):
     closed_version: str | None
 
 
+VersionText = Annotated[str, Field(min_length=1, max_length=128)]
+
+
+class WooCommercePlugin(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str = Field(min_length=1, max_length=240)
+    name: str = Field(min_length=1, max_length=240)
+    version: VersionText | None = None
+
+
+class WooCommerceVersions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    php_version: VersionText
+    wordpress_version: VersionText
+    woocommerce_version: VersionText
+    active_plugins: list[WooCommercePlugin] = Field(max_length=500)
+
+
+class WooCommerceTrialResult(BaseModel):
+    notice_id: str
+    revision: int
+    status: StoreStatus
+    label: str
+    action: str
+    version: str
+    test_only: Literal[True]
+
+
+class WooCommerceInventoryResponse(WooCommerceVersions):
+    id: int
+    observed_at: Timestamp
+    evaluation: WooCommerceTrialResult | None = None
+    report_url: str | None = None
+
+
+class WooCommerceReceipt(BaseModel):
+    observation: int
+
+
+class WooCommerceReportSummary(BaseModel):
+    observed_at: Timestamp
+    label: str
+    report_url: str
+
+
 class StoreDetail(StoreSummary):
     can_manage: bool
     history: list[StoreObservation]
     alerts: list[StoreAlert]
+    woocommerce_inventory: WooCommerceInventoryResponse | None = None
+    woocommerce_reports: list[WooCommerceReportSummary] = Field(default_factory=list)
 
 
 class StoreConnection(BaseModel):
